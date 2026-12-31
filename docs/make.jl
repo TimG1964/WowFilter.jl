@@ -54,10 +54,11 @@ makedocs(
     # the CI job "Documentation links" sets DOCUMENTER_LINKCHECK=true.
     linkcheck = get(ENV, "DOCUMENTER_LINKCHECK", "false") == "true",
     # Not checked: the repo's files and the docs' own site, which may not hold a page until this
-    # build is deployed, and publishers' sites, which refuse automated requests.
+    # build is deployed, and sites that refuse automated requests (publishers and the US patent office).
     linkcheck_ignore = [r"^https://github\.com/TimG1964/WowFilter\.jl",
                         r"^https://TimG1964\.github\.io/WowFilter\.jl/",
-                        r"^https://doi\.org/", r"^https://aes2\.org/"],
+                        r"^https://doi\.org/", r"^https://aes2\.org/",
+                        r"^https://image-ppubs\.uspto\.gov/"],
 )
 
 deploydocs(
