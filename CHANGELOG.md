@@ -6,7 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
-First version, 0.1.0.
+## [v0.1.0](https://github.com/TimG1964/WowFilter.jl/tree/v0.1.0) - 2026-12-31
+
+First version.
 
 - `analyse` measures the once-per-revolution pitch wobble (wow) of an off-centre record from a WAV
   or FLAC transfer.

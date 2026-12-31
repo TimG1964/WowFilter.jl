@@ -23,7 +23,7 @@ undoes it.
 
 ```julia
 using Pkg
-Pkg.add(url = "https://github.com/TimG1964/WowFilter.jl")
+Pkg.add("WowFilter")
 ```
 
 WowFilter needs a 64-bit Julia, 1.10 or later. It runs faster with more than one thread, so start

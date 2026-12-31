@@ -38,7 +38,7 @@ A 64-bit Julia, 1.10 or later, on Windows, macOS or Linux.
 
 ```julia
 using Pkg
-Pkg.add(url = "https://github.com/TimG1964/WowFilter.jl")
+Pkg.add("WowFilter")
 ```
 
 ## Example
