@@ -47,6 +47,10 @@ jobs:
         continue-on-error: ${{ matrix.version == 'nightly' }}
       - uses: julia-actions/julia-runtest@v1
         continue-on-error: ${{ matrix.version == 'nightly' }}
+        with:
+          # Only the Julia 1 jobs upload coverage. Recording it is slow, most of all with two
+          # threads on Julia 1.14 and later, where it made the tests several times slower.
+          coverage: ${{ matrix.version == '1' }}
       - uses: julia-actions/julia-processcoverage@v1
         if: matrix.version == '1'
       - uses: codecov/codecov-action@v7
