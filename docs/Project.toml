@@ -10,3 +10,4 @@ WowFilter = {path = ".."}
 [compat]
 Documenter = "1"
 DocumenterCitations = "1.2"
+Printf = "<0.0.1, 1"
