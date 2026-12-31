@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 360" width="720" height="360" role="img" aria-label="An off-centre record: the platter turns about O, but the groove is a circle about C, a distance e away" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+<rect width="720" height="360" rx="6" fill="#ffffff"/>
+<circle cx="224" cy="180" r="138" fill="none" stroke="#c2c2c2" stroke-width="1"/>
+<circle cx="224" cy="180" r="112" fill="none" stroke="#257de0" stroke-width="2"/>
+<circle cx="224" cy="180" r="86" fill="none" stroke="#c2c2c2" stroke-width="1"/>
+<circle cx="224" cy="180" r="60" fill="none" stroke="#c2c2c2" stroke-width="1"/>
+<line x1="190" y1="180" x2="224" y2="180" stroke="#f47230" stroke-width="3" />
+<line x1="224" y1="180" x2="289.14850601995494" y2="88.89746346359014" stroke="#666666" stroke-width="1" />
+<line x1="190" y1="180" x2="289.14850601995494" y2="88.89746346359014" stroke="#666666" stroke-width="1" stroke-dasharray="6 4"/>
+<circle cx="190" cy="180" r="5" fill="#191919" stroke="#ffffff" stroke-width="2"/>
+<circle cx="224" cy="180" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="289.14850601995494" cy="88.89746346359014" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="180" y="200" text-anchor="end" fill="#191919" font-size="13" >O</text>
+<text x="233" y="198" text-anchor="start" fill="#191919" font-size="13" >C</text>
+<text x="299.14850601995494" y="84.89746346359014" text-anchor="start" fill="#191919" font-size="13" >P</text>
+<text x="207.0" y="202" text-anchor="middle" fill="#191919" font-size="13" font-style="italic">e</text>
+<text x="265.5742530099775" y="142.44873173179508" text-anchor="start" fill="#191919" font-size="13" font-style="italic">r</text>
+<text x="230.57425300997747" y="134.44873173179508" text-anchor="end" fill="#191919" font-size="13" font-style="italic">ρ</text>
+<text x="410" y="110" text-anchor="start" fill="#191919" font-size="14" >O: centre of rotation (the spindle)</text>
+<text x="410" y="138" text-anchor="start" fill="#191919" font-size="14" >C: centre of the groove spiral</text>
+<text x="410" y="166" text-anchor="start" fill="#191919" font-size="14" >P: stylus</text>
+<text x="410" y="194" text-anchor="start" fill="#191919" font-size="14" >e: offset between the two centres</text>
+<text x="410" y="222" text-anchor="start" fill="#191919" font-size="14" >r: radius of the groove, about C</text>
+<text x="410" y="250" text-anchor="start" fill="#191919" font-size="14" >ρ: distance of the stylus from O</text>
+</svg>

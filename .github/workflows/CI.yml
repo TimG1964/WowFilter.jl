@@ -1,0 +1,82 @@
+name: CI
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - master
+  push:
+    branches:
+      - master
+    tags:
+      - '*'
+concurrency:
+  # Cancel an earlier run of the same branch or pull request when a new one starts.
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+jobs:
+  test:
+    name: Julia ${{ matrix.version }} - ${{ matrix.os }} - ${{ github.event_name }}
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        # WowFilter needs a 64-bit Julia, so there is no x86 job.
+        version:
+          - '1'       # the latest stable 1.x release
+          - 'lts'     # 1.10, the oldest Julia WowFilter supports
+          - 'pre'
+        os:
+          - ubuntu-latest
+          - windows-latest
+          - macOS-latest
+        include:
+          - version: 'nightly'
+            os: ubuntu-latest
+    env:
+      JULIA_NUM_THREADS: 2
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: ${{ matrix.version }}
+      - uses: julia-actions/cache@v3
+      - uses: julia-actions/julia-buildpkg@v1
+        continue-on-error: ${{ matrix.version == 'nightly' }}
+      - uses: julia-actions/julia-runtest@v1
+        continue-on-error: ${{ matrix.version == 'nightly' }}
+      - uses: julia-actions/julia-processcoverage@v1
+        if: matrix.version == '1'
+      - uses: codecov/codecov-action@v7
+        if: matrix.version == '1'
+        with:
+          files: lcov.info
+          use_oidc: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+          # Required on pushes only. Uploads from pull requests can fail without anything being
+          # wrong: forks upload without a token and are rate-limited, and Dependabot runs with
+          # reduced permissions.
+          fail_ci_if_error: ${{ github.event_name == 'push' }}
+
+  # The docs are built and deployed by Documentation.yml.
+  docs-links:
+    # Checks the docs' external links. Other sites go down or move, so a failure here is a
+    # prompt to look rather than a broken build. No deploy credentials are given, so
+    # deploydocs does nothing.
+    name: Documentation links
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - run: |
+          julia --project=docs -e '
+            using Pkg
+            Pkg.develop(PackageSpec(path=pwd()))
+            Pkg.instantiate()'
+      - run: julia --project=docs docs/make.jl
+        env:
+          DOCUMENTER_LINKCHECK: 'true'

@@ -1,0 +1,16 @@
+# Release Notes
+
+All notable changes to this package will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## Unreleased
+
+First version, 0.1.0.
+
+- `analyse` measures the once-per-revolution pitch wobble (wow) of an off-centre record from a WAV
+  or FLAC transfer.
+- `dewow` and `dewow_side` write corrected copies of one file or of a whole record side, as WAV or
+  FLAC, with tags and pictures carried over. Originals are never changed.
+- `detect_sides`, `scan` and `probe` find record sides, check an album for wow and read file headers.
+- `verify` rechecks written files against their stored SHA-256 checksums.

@@ -1,0 +1,12 @@
+[deps]
+Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
+DocumenterCitations = "daee34ce-89f3-4625-b898-19384cb65244"
+Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
+WowFilter = "f70840ca-96d2-487a-b937-07d5c33557bb"
+
+[sources]
+WowFilter = {path = ".."}
+
+[compat]
+Documenter = "1"
+DocumenterCitations = "1.2"

@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+title: "WowFilter.jl"
+message: "If you use WowFilter.jl in your research, please cite it."
+type: software
+authors:
+  - family-names: Gebbels
+    given-names: Tim
+repository-code: https://github.com/TimG1964/WowFilter.jl
+license: MIT

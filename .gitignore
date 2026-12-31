@@ -1,0 +1,21 @@
+# Julia
+Manifest.toml
+*.jl.cov
+*.jl.*.cov
+*.jl.mem
+/docs/build/
+
+# Editors and the operating system
+.vscode/
+.claude/
+.DS_Store
+Thumbs.db
+
+# Audio is never part of the package
+*.wav
+*.flac
+*.part
+checksums.sha256
+
+# Personal scripts for particular albums
+/scripts/
