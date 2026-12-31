@@ -57,7 +57,7 @@ makedocs(
     # build is deployed, and publishers' sites, which refuse automated requests.
     linkcheck_ignore = [r"^https://github\.com/TimG1964/WowFilter\.jl",
                         r"^https://TimG1964\.github\.io/WowFilter\.jl/",
-                        r"^https://doi\.org/"],
+                        r"^https://doi\.org/", r"^https://aes2\.org/"],
 )
 
 deploydocs(
