@@ -64,5 +64,10 @@ using Pkg
 Pkg.test("WowFilter")
 ```
 
-They take several minutes. From a copy of the source, `sh test/run_parallel.sh` followed by the names of test groups runs
-those groups at the same time. The names are at the top of `test/runtests.jl`.
+They take several minutes. From a copy of the source, one group of tests can be run by name:
+
+```
+julia -t 2 --project=. test/runtests.jl scan
+```
+
+The names are at the top of `test/runtests.jl`.
