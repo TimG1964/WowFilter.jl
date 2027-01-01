@@ -84,6 +84,17 @@ want("flac") && @testset "flac output" begin
         end
     end
     @test back(F.Audio([Int32.(1:5000)], 37_800, 16, none))[1].rate == 37_800
+    # ID3 tags that other programs put before and after the FLAC data.
+    mktempdir() do dir
+        ch = [Int32.(rand(rng, -2^23:2^23-1, 250_000)) for _ in 1:2]; raw = F.flac_bytes(F.Audio(ch, 44100, 24, Dict("TITLE" => "x")))
+        v2 = [b"ID3"; 0x03; 0x00; 0x00; F._sync(300); zeros(UInt8, 300)]; foot = [b"ID3"; 0x04; 0x00; 0x10; F._sync(20); zeros(UInt8, 30)]; v1 = [b"TAG"; zeros(UInt8, 125)]
+        p, q = joinpath.(dir, ("plain.flac", "tagged.flac")); write(p, raw); write(q, [v2; foot; raw; v1])
+        a, b = probe(p), probe(q); @test b.kind == "FLAC" && b.tags == a.tags && b.seconds == a.seconds && b.data == a.data + length(v2) + length(foot)
+        @test F.load_audio(q)[1].ch == ch && F._edges(b) == F._edges(a) == ([c[1:F.EDGE] for c in ch], [c[end-F.EDGE+1:end] for c in ch]) && F._ext(q, :same) == ".flac"
+        blank = copy(raw); blank[22] &= 0xf0; blank[23:26] .= 0x00           # length not stored
+        @test F.decode_flac([v2; blank; v1])[1].ch == ch
+        @test_throws ErrorException F.decode_flac(v2); @test_throws ErrorException probe((write(p, v2); p))
+    end
     # Frame numbers beyond one UTF-8 byte, checked against the published bit patterns.
     for v in (0x7f, 0x80, 0x7ff, 0x800, 0xffff, 0x10000); w = F.BitWriter(); F._put_utf8(w, Int(v)); v in 0xd800:0xdfff || @test w.out == codeunits(string(Char(v))); end
     @test F._crc8(b"123456789") == 0xf4 && F._crc16(b"123456789") == 0xfee8

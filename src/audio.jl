@@ -107,7 +107,7 @@ function load_audio(path; tries=3)
     for k in 1:tries
         try
             raw = read(path)
-            if raw[1:min(4, end)] == b"fLaC"
+            if _is_flac(raw)
                 a, want = decode_flac(raw)
             else
                 a, want = decode_wav(raw), ""
@@ -115,7 +115,7 @@ function load_audio(path; tries=3)
             _inject(:decode, a.ch[1])
             got = audio_md5(a)
             if want == ""
-                r2 = read(path); want = audio_md5(r2[1:4] == b"fLaC" ? decode_flac(r2)[1] : decode_wav(r2))
+                r2 = read(path); want = audio_md5(_is_flac(r2) ? decode_flac(r2)[1] : decode_wav(r2))
             end
             got == want && return a, got
             fault!("reading $(basename(path)): checksum mismatch, attempt $k")

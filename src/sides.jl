@@ -7,7 +7,8 @@ Format, length, size and tags, read from the header only.
 """
 function probe(path)
     open(path) do io
-        size = filesize(io); id = read(io, 4); meta = Meta(); tags = Dict{String,String}()
+        size = filesize(io); at = _flac_start(io); seek(io, something(at, 0))
+        id = read(io, 4); meta = Meta(); tags = Dict{String,String}()
         if id == b"fLaC"
             rate = nch = bits = n = 0; stored = false
             while true
@@ -47,7 +48,11 @@ function _edges(p)
     whole() = (a = load_audio(p.path)[1]; ([c[1:min(EDGE, end)] for c in a.ch], [c[max(1, end - EDGE + 1):end] for c in a.ch]))
     (p.kind == "FLAC" && p.size - p.data > 1 << 20) || return whole()
     try
-        a, z = open(io -> (seek(io, p.data); h = read(io, 1 << 18); seek(io, p.size - 1 << 18); (h, read(io, 1 << 18))), p.path)
+        a, z = open(p.path) do io
+            seek(io, p.data); h = read(io, 1 << 18); seek(io, p.size - 128)
+            stop = p.size - (read(io, 3) == b"TAG" ? 128 : 0)      # leave out an ID3v1 tag
+            seek(io, stop - 1 << 18); h, read(io, stop - position(io))
+        end
         take(b, stop) = begin
             ch = [Int32[] for _ in 1:p.channels]
             while (b.pos >> 3) < stop

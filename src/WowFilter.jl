@@ -101,7 +101,7 @@ analyse(file::AbstractString; kw...) = analyse([file]; kw...)
 function _ext(input, format)
     format in (:same, :wav, :flac) || error("format must be :same, :wav or :flac")
     format == :same || return "." * String(format)
-    open(io -> read(io, 4), input) == b"fLaC" ? ".flac" : ".wav"
+    open(_flac_start, input) !== nothing ? ".flac" : ".wav"
 end
 # A name that already ends in .wav or .flac decides the format itself.
 function _named(name, input, format)

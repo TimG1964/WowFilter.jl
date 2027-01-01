@@ -32,6 +32,8 @@ original 16-bit steps, and 24 bits keep them.
   for programs that read only that. A picture's stored width and height are not kept, but the
   picture itself is unchanged.
 - **WAV input:** tags are read from either kind of chunk.
+- **FLAC input with ID3 tags:** some programs add these before or after the FLAC data. They are skipped, and only
+  the FLAC tags are used.
 - **One file for a side:** the tags shared by all its tracks are kept, along with the first track's pictures. Track titles,
   numbers and the like are left out.
 

@@ -28,6 +28,18 @@ end
     end
 end
 
+# Where the FLAC data starts, after any ID3v2 tags that other programs put first; `nothing` if not FLAC.
+function _flac_start(io)
+    at = 0
+    while true
+        seek(io, at); h = read(io, 10)
+        length(h) >= 4 && h[1:4] == b"fLaC" && return at
+        length(h) == 10 && h[1:3] == b"ID3" || return nothing
+        at += 10 + _unsync(h, 7) + (h[6] & 0x10 != 0 ? 10 : 0)
+    end
+end
+_is_flac(raw::Vector{UInt8}) = _flac_start(IOBuffer(raw)) !== nothing
+
 const _FIXED = [Int[], [1], [2, -1], [3, -3, 1], [4, -6, 4, -1]]
 
 function _residual!(b, s, bs, ord)
@@ -109,8 +121,9 @@ end
 
 "Decode FLAC bytes. Returns (audio, stored MD5 as hex; empty if the encoder left it blank)."
 function decode_flac(raw::Vector{UInt8})
-    n = length(raw)
-    n > 42 && raw[1:4] == b"fLaC" || error("not a FLAC file")
+    at = _flac_start(IOBuffer(raw)); at === nothing && error("not a FLAC file")
+    at > 0 && (raw = raw[at+1:end]); n = length(raw)
+    n > 42 || error("not a FLAC file")
     b = BitReader(vcat(raw, zeros(UInt8, 16)), 32)
     rate = nch = bps = total = 0; md = ""; tags = Dict{String,String}()
     meta = Tuple{Int,Vector{UInt8}}[]
@@ -133,6 +146,7 @@ function decode_flac(raw::Vector{UInt8})
         b.pos = st + 8len
         last == 1 && break
     end
+    total == 0 && n > 128 && raw[n-127:n-125] == b"TAG" && (n -= 128)     # an ID3v1 tag after the audio
     ch = [Int32[] for _ in 1:nch]; foreach(c -> sizehint!(c, total), ch)
     while (b.pos >> 3) < n - 8 && (total == 0 || length(ch[1]) < total)
         f = _frame_samples(b, nch, bps)
