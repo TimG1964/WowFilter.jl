@@ -11,7 +11,7 @@ using CRC32c: crc32c
 using Dates, FFTW, LinearAlgebra, Printf, Random, SHA, Statistics
 import MD5
 
-export analyse, dewow, dewow_side, verify, detect_sides, probe, scan
+export analyse, dewow, dewow_side, verify, detect_sides, probe, scan, scan_library
 
 include("tags.jl")
 include("audio.jl")

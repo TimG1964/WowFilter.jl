@@ -205,25 +205,108 @@ Base.show(io::IO, ::MIME"text/plain", a::Album) = begin
     foreach(w -> println(io, "  note: ", w), a.warnings)
 end
 
+# Up to `n` of the longer tracks, spread evenly through an album.
+function _pick(ps, n)
+    third = cld(length(ps), min(n, length(ps)))
+    [q[argmax([p.seconds for p in q])] for q in Iterators.partition(ps, third)]
+end
+
+# Strongest wow-like rate in one track and its links, or `nothing` if too short or with too few steady tones.
+function _track_wow(p, rpm)
+    p.seconds < 30 && return nothing
+    l = find_links(analysis_copy(load_audio(p.path)[1])...); length(l.y) < 200 && return nothing
+    near = rpm*0.96:0.02:rpm*1.04; S = rate_scan(l, near); i = argmax(S)
+    far = [r for r in range(0.6rpm, 2.9rpm; length=300) if all(h -> abs(r / (h * rpm) - 1) > 0.07, 1:2)]
+    (rpm=near[i], depth=S[i], ratio=S[i] / median(rate_scan(l, far))), l
+end
+
 """
     scan(files; rpm=100/3, progress)
 
 Quick check for wow in an album, using up to three of its longer tracks. Returns
 `(verdict, rpm, depth, ratio)`; verdict is `:wow`, `:possible` or `:none`.
+To compare many albums, use [`scan_library`](@ref).
 """
 function scan(files; rpm=100 / 3, progress=_quiet)
-    ps = [probe(f) for f in files]; third = cld(length(ps), min(3, length(ps))); hits = NamedTuple[]
-    pick = [q[argmax([p.seconds for p in q])] for q in Iterators.partition(ps, third)]
+    pick = _pick([probe(f) for f in files], 3); hits = NamedTuple[]
     for (k, p) in enumerate(pick)
-        progress(:scanning, (k - 1) / length(pick), p.path); p.seconds < 30 && continue
-        l = find_links(analysis_copy(load_audio(p.path)[1])...); length(l.y) < 200 && continue
-        near = rpm*0.96:0.02:rpm*1.04; S = rate_scan(l, near); i = argmax(S)
-        far = [r for r in range(0.6rpm, 2.9rpm; length=300) if all(h -> abs(r / (h * rpm) - 1) > 0.07, 1:2)]
-        push!(hits, (rpm=near[i], depth=S[i], ratio=S[i] / median(rate_scan(l, far))))
+        progress(:scanning, (k - 1) / length(pick), p.path)
+        t = _track_wow(p, rpm); t === nothing || push!(hits, t[1])
     end
     progress(:scanning, 1.0, ""); isempty(hits) && return (verdict=:none, rpm=NaN, depth=0.0, ratio=0.0)
     good = [h for h in hits if h.ratio > 5]; best = hits[argmax([h.ratio for h in hits])]
     agree = length(good) >= 2 && maximum(h.rpm for h in good) - minimum(h.rpm for h in good) < 0.15
     v = agree || (length(hits) == 1 && !isempty(good)) ? :wow : isempty(good) ? :none : :possible
     (verdict=v, best...)
+end
+
+# Typical depth at `rpm` over windows of about `win` seconds. A break in the audio can change the phase
+# of the wow, which would partly cancel in a fit to the whole track; here it spoils one window at most.
+function _window_depth(l::Links, rpm; win=45.0)
+    e = maximum(l.t2); n = max(1, round(Int, e / win)); k = clamp.(floor.(Int, l.t1 .* (n / e)) .+ 1, 1, n)
+    d = [rate_scan(l[findall(==(j), k)], [rpm])[1] for j in 1:n if count(==(j), k) >= 200]
+    isempty(d) ? rate_scan(l, [rpm])[1] : median(d)
+end
+
+# One folder of `scan_library`. Some tracks are screened first, and all measured only if any shows wow.
+function _scan_album(folder, files, rpm)
+    notes = String[]; ps = NamedTuple[]; hits = NamedTuple[]
+    guarded(f, path) = try
+        f()
+    catch e
+        e isa InterruptException && rethrow()
+        m = first(split(sprint(showerror, e), '\n')); n = basename(path)
+        push!(notes, startswith(m, n) ? m : "$n: $m"); nothing
+    end
+    for f in files; p = guarded(() -> probe(f), f); p === nothing || push!(ps, p); end
+    look(p) = (t = guarded(() -> _track_wow(p, rpm), p.path); t === nothing || push!(hits, (; path=p.path, t[1]..., links=t[2])))
+    if !isempty(ps)
+        pick = _pick(ps, 3); foreach(look, pick)
+        any(h -> h.ratio > 5, hits) && foreach(p -> any(q -> q.path == p.path, pick) || look(p), ps)
+    end
+    out(verdict; rpm=NaN, depth=0.0, worst="", agree=0) = (; folder, verdict, depth, rpm, worst, agree, measured=length(hits), notes)
+    isempty(hits) && return out(isempty(notes) ? :none : :failed)
+    good = filter(h -> h.ratio > 5, hits); isempty(good) && return out(:none)
+    # Tracks from a record all give nearly the same platter speed; chance finds in other music don't.
+    best = good[argmax([h.ratio for h in good])]; same = filter(h -> abs(h.rpm - best.rpm) <= 0.3, good)
+    v = (length(same) >= 2 && 2length(same) > length(good)) || length(hits) == 1 ? :wow : :possible
+    d = [_window_depth(h.links, h.rpm) for h in same]; i = argmax(d)
+    out(v; rpm=best.rpm, depth=d[i], worst=basename(same[i].path), agree=length(same))
+end
+
+"""
+    scan_library(root; rpm=100/3, progress)
+
+Check every folder under `root` that holds WAV or FLAC files, at any depth, and list them with the
+worst wow first. Each folder is taken as one album. Nothing is written.
+
+Up to three tracks of each album are screened, and every track is measured if any of those shows wow.
+Tracks are measured one at a time, in short windows, so side changes and breaks have little effect.
+
+Returns one named tuple per folder, sorted by `verdict` and then by `depth`:
+
+- `folder`: the folder's path;
+- `verdict`: `:wow` if several tracks agree on the platter speed (or the only track measured shows wow),
+  `:possible` if they don't, `:failed` if errors left nothing to measure, or `:none`;
+- `depth`: the wow in the worst track, as a fraction of speed (0.01 is 1%);
+- `rpm`: the platter speed;
+- `worst`: the file name of the worst track;
+- `agree`, `measured`: how many tracks show wow at that speed, and how many were measured;
+- `notes`: any files that could not be read.
+
+`progress(:scanning, fraction, folder)` is called before each folder.
+"""
+function scan_library(root; rpm=100 / 3, progress=_quiet)
+    isdir(root) || error("$root is not a folder")
+    albums = Pair{String,Vector{String}}[]
+    for (d, _, names) in walkdir(root; onerror=e -> @warn("Skipped a folder that could not be read", exception = e))
+        fs = [joinpath(d, n) for n in names if lowercase(splitext(n)[2]) in (".wav", ".flac")]
+        isempty(fs) || push!(albums, d => fs)
+    end
+    out = map(enumerate(albums)) do (k, (d, fs))
+        progress(:scanning, (k - 1) / length(albums), d); _scan_album(d, fs, rpm)
+    end
+    progress(:scanning, 1.0, "")
+    rank = (wow=1, possible=2, failed=3, none=4)
+    sort!(out; by=r -> (rank[r.verdict], -r.depth))
 end

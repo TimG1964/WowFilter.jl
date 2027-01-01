@@ -1,5 +1,5 @@
 # All tests:   julia -t 2 --project=. test/runtests.jl
-# One group:   julia -t 2 --project=. test/runtests.jl resampler   (or aqua, io, flac, files, sidefiles, sides, scan, faults, estimator1 to estimator4, models)
+# One group:   julia -t 2 --project=. test/runtests.jl resampler   (or aqua, io, flac, files, sidefiles, sides, scan, library, faults, estimator1 to estimator4, models)
 using Test, WowFilter, Random, Printf
 const F = WowFilter
 want(g) = isempty(ARGS) || g in ARGS
@@ -170,6 +170,27 @@ want("scan") && @testset "quick scan" begin
         stages = Symbol[]; quiet(() -> dewow(joinpath(dir, "1.flac"); progress=(s, _, _) -> push!(stages, s)))
         @test issubset((:reading, :measuring, :correcting, :writing, :done, :checking), stages)
     end
+end
+
+want("library") && @testset "library scan" begin
+    mktempdir() do dir
+        rate = 44100; music(d, seed) = F.synth_music(60, F.sine_wow(d, 0.3, 33.6); rate, seed)
+        put(x, p...) = (f = joinpath(dir, p...); mkpath(dirname(f)); F.save_audio(f, to_audio(x; bits=16)))
+        for k in 1:2; put(music(0.003, k), "A", "Mild", "$k.flac"); put(music(0.0, k + 2), "A", "CD", "$k.flac"); end
+        # The worst track is the shortest, so screening alone misses it.
+        for (k, d) in enumerate((0.004, 0.004, 0.004, 0.012)); put(music(d, k + 4)[1:(k == 4 ? 50rate : end)], "B", "Deep", "$k.FLAC"); end
+        write(joinpath(dir, "B", "Deep", "5.flac"), "not audio"); mkpath(joinpath(dir, "C")); write(joinpath(dir, "C", "x.wav"), "junk")
+        seen = String[]; r = scan_library(dir; progress=(_, _, d) -> push!(seen, d))
+        foreach(q -> println("  ", q), r)
+        @test basename.(getfield.(r, :folder)) == ["Deep", "Mild", "C", "CD"] && [q.verdict for q in r] == [:wow, :wow, :failed, :none]
+        @test r[1].worst == "4.FLAC" && abs(r[1].depth - 0.012) < 0.001 && abs(r[2].depth - 0.003) < 0.0005 && abs(r[1].rpm - 33.6) < 0.1
+        @test r[1].agree == r[1].measured == 4 && length(r[1].notes) == 1 && length(seen) == 5
+        @test_throws ErrorException scan_library(joinpath(dir, "missing"))
+    end
+    # Cutting out half a turn, half way through, hides wow from a whole-track fit but not from a windowed one.
+    x = F.synth_music(180, F.sine_wow(0.01, 0.3, 33.6); seed=3); c = 90 * 11025
+    l = F.find_links([x[1:c]; x[c+round(Int, 30 / 33.6 * 11025):end]], 11025.0); a, b = F.rate_scan(l, [33.6])[1], F._window_depth(l, 33.6)
+    @printf("  after a cut: %.2f%% whole, %.2f%% windowed\n", 100a, 100b); @test a < 0.003 && abs(b - 0.01) < 0.001
 end
 
 want("faults") && @testset "single-bit memory faults" begin

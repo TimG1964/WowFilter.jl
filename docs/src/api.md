@@ -22,6 +22,7 @@ verify
 ```@docs
 detect_sides
 scan
+scan_library
 probe
 ```
 

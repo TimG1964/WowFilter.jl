@@ -41,21 +41,25 @@ tracks if you want a complete set.
 
 ## Correcting only the albums that need it
 
-This goes through a music library, tests each album quickly, and lists those worth a closer look:
+[`scan_library`](@ref) goes through a music library, such as one of artist folders holding album folders, and
+puts the albums with the worst wow first:
 
 ```julia
 using WowFilter
 
-for (folder, _, names) in walkdir("C:/Music")
-    tracks = [joinpath(folder, n) for n in names if endswith(lowercase(n), ".flac")]
-    isempty(tracks) && continue
-    r = scan(tracks)
-    r.verdict == :none || println(basename(folder), ": ", r.verdict, ", ", round(100r.depth; digits = 2), "% at ", round(r.rpm; digits = 2), " rpm")
+found = scan_library("C:/Music"; progress = (_, f, folder) -> println(round(Int, 100f), "%  ", folder))
+for r in found
+    r.verdict == :none && continue
+    println(rpad(r.verdict, 10), round(100r.depth; digits = 2), "%  ", r.agree, "/", r.measured, " tracks  ", r.folder)
+    foreach(n -> println("    ", n), r.notes)
 end
 ```
 
-A result for an album that was never on vinyl is a false alarm: see
-[Wow is reported in music that has none](@ref).
+The depth is that of the album's worst track. An album is screened from three tracks, and measured in
+full only if one of them shows wow, so albums without wow take less time.
+
+The library can hold albums from CD too. A result for an album that was never on vinyl is a false
+alarm: see [Wow is reported in music that has none](@ref). Be suspicious when few of the tracks agree.
 
 ## Plotting the wow across a side
 
