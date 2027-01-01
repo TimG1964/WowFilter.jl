@@ -39,31 +39,45 @@ function _nearest(p, f)
     best
 end
 
-function find_links(x::Vector{Float64}, rate)
+# Apply `f` to consecutive parts of 1:n, one per task. Returns the results in order.
+function _in_parts(f, n, tasks)
+    c = clamp(tasks, 1, max(n, 1)); parts = [(k-1)*n÷c+1:k*n÷c for k in 1:c]
+    c == 1 ? [f(parts[1])] : fetch.([Threads.@spawn f(r) for r in parts])
+end
+
+# The links don't depend on `tasks`, as each frame and each start of a link is worked out separately.
+function find_links(x::Vector{Float64}, rate; tasks=Threads.nthreads())
     win = [0.5 - 0.5cospi(2k / NFFT) for k in 0:NFFT-1]; frames = 1:HOP:length(x)-NFFT
-    P = Vector{Vector{Float64}}(undef, length(frames))
-    buf = zeros(NFFT); plan = plan_rfft(buf); X = plan * buf; m = zeros(length(X))
-    for (j, s) in enumerate(frames)
-        @views buf .= x[s:s+NFFT-1] .* win; mul!(X, plan, buf)
-        m .= 0.5 .* log.(abs2.(X) .+ 1e-24); top = maximum(m) - 5; pk = Float64[]
-        if top > log(NFFT / 4 * 1e-5)            # ignore near-silence
-            @inbounds for k in 20:NFFT÷2-2
-                if m[k] > top && m[k] > m[k-1] && m[k] >= m[k+1] && m[k] > m[k-3] + 1
-                    d = 0.5 * (m[k-1] - m[k+1]) / (m[k-1] - 2m[k] + m[k+1])
-                    push!(pk, (k - 1 + d) * rate / NFFT)
+    P = Vector{Vector{Float64}}(undef, length(frames)); plan = plan_rfft(zeros(NFFT))
+    _in_parts(length(frames), tasks) do part
+        buf = zeros(NFFT); X = zeros(ComplexF64, NFFT ÷ 2 + 1); m = zeros(length(X))
+        for j in part
+            s = frames[j]
+            @views buf .= x[s:s+NFFT-1] .* win; mul!(X, plan, buf)
+            m .= 0.5 .* log.(abs2.(X) .+ 1e-24); top = maximum(m) - 5; pk = Float64[]
+            if top > log(NFFT / 4 * 1e-5)            # ignore near-silence
+                @inbounds for k in 20:NFFT÷2-2
+                    if m[k] > top && m[k] > m[k-1] && m[k] >= m[k+1] && m[k] > m[k-3] + 1
+                        d = 0.5 * (m[k-1] - m[k+1]) / (m[k-1] - 2m[k] + m[k+1])
+                        push!(pk, (k - 1 + d) * rate / NFFT)
+                    end
                 end
             end
+            P[j] = pk
         end
-        P[j] = pk
     end
-    y = Float64[]; t = Float64[]
-    for j in 1:length(P)-LAG, f in P[j]
-        g = f
-        for l in 1:LAG
-            q = _nearest(P[j+l], g); g = q == 0 ? 0.0 : P[j+l][q]; q == 0 && break
+    found = _in_parts(max(length(P) - LAG, 0), tasks) do part
+        ys = Float64[]; ts = Float64[]           # new names, so each task has its own
+        for j in part, f in P[j]
+            g = f
+            for l in 1:LAG
+                q = _nearest(P[j+l], g); g = q == 0 ? 0.0 : P[j+l][q]; q == 0 && break
+            end
+            g > 0 && (push!(ys, log(g / f)); push!(ts, ((j - 1) * HOP + NFFT / 2) / rate))
         end
-        g > 0 && (push!(y, log(g / f)); push!(t, ((j - 1) * HOP + NFFT / 2) / rate))
+        ys, ts
     end
+    y = reduce(vcat, first.(found)); t = reduce(vcat, last.(found))
     Links(y, t, t .+ LAG * HOP / rate)
 end
 Base.getindex(l::Links, k) = Links(l.y[k], l.t1[k], l.t2[k])
@@ -111,7 +125,7 @@ function _choose_order(l::Links, W, mid, half, kmax)
     loss = zeros(length(ids), kmax + 1); where_ = [findall(==(b), blk) for b in ids]
     for K in 0:kmax
         A = _design(l, W, mid, half, K)
-        for f in 0:4
+        Threads.@threads for f in 0:4          # each fold fills its own rows of `loss`
             train = findall(b -> mod(b, 5) != f, blk); b, _, _ = _solve(A[train, :], l.y[train]; its=6)
             for (j, id) in enumerate(ids); mod(id, 5) == f || continue
                 loss[j, K+1] = sum(rho, l.y[where_[j]] .- A[where_[j], :] * b)

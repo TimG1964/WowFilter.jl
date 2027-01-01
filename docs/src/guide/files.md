@@ -52,5 +52,5 @@ A whole side is held in memory while it is measured and corrected. Samples take 
 side, because files are also encoded and read back in memory.
 
 Everything is measured twice and calculated twice (see
-[Protection against memory faults](../reference/integrity.md)). More threads help: start Julia with
-`julia -t auto`.
+[Protection against memory faults](../reference/integrity.md)). More threads make
+measuring, correcting and [`scan_library`](@ref) faster: start Julia with `julia -t auto`.

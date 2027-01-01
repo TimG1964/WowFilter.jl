@@ -225,6 +225,21 @@ function _track_wow(p, rpm)
     (rpm=near[i], depth=S[i], ratio=S[i] / median(rate_scan(l, far))), l
 end
 
+# To limit memory use, only so many tracks are in progress at once, and only one of over 15 minutes.
+_slots() = (n = min(4, Threads.nthreads()); (; n, any=Base.Semaphore(n), long=Base.Semaphore(1)))
+
+# Start measuring tracks. Each task gives what `_track_wow` does, or the exception if that failed.
+function _start_tracks(ps, rpm, slots)
+    map(ps) do p
+        Threads.@spawn begin
+            look() = Base.acquire(slots.any) do
+                try; _track_wow(p, rpm); catch e; e; end
+            end
+            p.seconds > 900 ? Base.acquire(look, slots.long) : look()
+        end
+    end
+end
+
 """
     scan(files; rpm=100/3, progress)
 
@@ -234,9 +249,10 @@ To compare many albums, use [`scan_library`](@ref).
 """
 function scan(files; rpm=100 / 3, progress=_quiet)
     pick = _pick([probe(f) for f in files], 3); hits = NamedTuple[]
-    for (k, p) in enumerate(pick)
-        progress(:scanning, (k - 1) / length(pick), p.path)
-        t = _track_wow(p, rpm); t === nothing || push!(hits, t[1])
+    for (k, task) in enumerate(_start_tracks(pick, rpm, _slots()))
+        progress(:scanning, (k - 1) / length(pick), pick[k].path)
+        t = fetch(task); t isa Exception && throw(t)
+        t === nothing || push!(hits, t[1])
     end
     progress(:scanning, 1.0, ""); isempty(hits) && return (verdict=:none, rpm=NaN, depth=0.0, ratio=0.0)
     good = [h for h in hits if h.ratio > 5]; best = hits[argmax([h.ratio for h in hits])]
@@ -254,20 +270,21 @@ function _window_depth(l::Links, rpm; win=45.0)
 end
 
 # One folder of `scan_library`. Some tracks are screened first, and all measured only if any shows wow.
-function _scan_album(folder, files, rpm)
+function _scan_album(folder, files, rpm, slots)
     notes = String[]; ps = NamedTuple[]; hits = NamedTuple[]
-    guarded(f, path) = try
-        f()
-    catch e
-        e isa InterruptException && rethrow()
+    function note(e, path)
+        e isa InterruptException && throw(e)
         m = first(split(sprint(showerror, e), '\n')); n = basename(path)
-        push!(notes, startswith(m, n) ? m : "$n: $m"); nothing
+        push!(notes, startswith(m, n) ? m : "$n: $m")
     end
-    for f in files; p = guarded(() -> probe(f), f); p === nothing || push!(ps, p); end
-    look(p) = (t = guarded(() -> _track_wow(p, rpm), p.path); t === nothing || push!(hits, (; path=p.path, t[1]..., links=t[2])))
+    for f in files; try; push!(ps, probe(f)); catch e; note(e, f); end; end
+    look(qs) = for (p, task) in zip(qs, _start_tracks(qs, rpm, slots))      # kept in this order
+        t = fetch(task)
+        t isa Exception ? note(t, p.path) : t === nothing || push!(hits, (; path=p.path, t[1]..., links=t[2]))
+    end
     if !isempty(ps)
-        pick = _pick(ps, 3); foreach(look, pick)
-        any(h -> h.ratio > 5, hits) && foreach(p -> any(q -> q.path == p.path, pick) || look(p), ps)
+        pick = _pick(ps, 3); look(pick)
+        any(h -> h.ratio > 5, hits) && look(filter(p -> all(q -> q.path != p.path, pick), ps))
     end
     out(verdict; rpm=NaN, depth=0.0, worst="", agree=0) = (; folder, verdict, depth, rpm, worst, agree, measured=length(hits), notes)
     isempty(hits) && return out(isempty(notes) ? :none : :failed)
@@ -299,7 +316,8 @@ Returns one named tuple per folder, sorted by `verdict` and then by `depth`:
 - `agree`, `measured`: how many tracks show wow at that speed, and how many were measured;
 - `notes`: any files that could not be read.
 
-`progress(:scanning, fraction, folder)` is called before each folder.
+Several tracks are measured at once if Julia has more than one thread, so start it with `julia -t auto`.
+`progress(:scanning, fraction, folder)` is called as each folder is started.
 """
 function scan_library(root; rpm=100 / 3, progress=_quiet)
     isdir(root) || error("$root is not a folder")
@@ -308,9 +326,17 @@ function scan_library(root; rpm=100 / 3, progress=_quiet)
         fs = [joinpath(d, n) for n in names if lowercase(splitext(n)[2]) in (".wav", ".flac")]
         isempty(fs) || push!(albums, d => fs)
     end
-    out = map(enumerate(albums)) do (k, (d, fs))
-        progress(:scanning, (k - 1) / length(albums), d); _scan_album(d, fs, rpm)
+    slots = _slots(); open_ = Base.Semaphore(slots.n); done = Threads.Atomic{Int}(0)
+    tasks = map(albums) do (d, fs)
+        Base.acquire(open_)                     # wait here until there is room for another album
+        progress(:scanning, done[] / length(albums), d)
+        Threads.@spawn try
+            _scan_album(d, fs, rpm, slots)
+        finally
+            Threads.atomic_add!(done, 1); Base.release(open_)
+        end
     end
+    out = [fetch(t) for t in tasks]
     progress(:scanning, 1.0, "")
     rank = (wow=1, possible=2, failed=3, none=4)
     sort!(out; by=r -> (rank[r.verdict], -r.depth))

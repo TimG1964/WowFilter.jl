@@ -190,14 +190,19 @@ want("library") && @testset "library scan" begin
         for k in 1:2; put(music(0.003, k), "A", "Mild", "$k.flac"); put(music(0.0, k + 2), "A", "CD", "$k.flac"); end
         # The worst track is the shortest, so screening alone misses it.
         for (k, d) in enumerate((0.004, 0.004, 0.004, 0.012)); put(music(d, k + 4)[1:(k == 4 ? 50rate : end)], "B", "Deep", "$k.FLAC"); end
+        raw = read(joinpath(dir, "B", "Deep", "1.FLAC")); write(joinpath(dir, "B", "Deep", "6.flac"), raw[1:end÷2])      # cut short
         write(joinpath(dir, "B", "Deep", "5.flac"), "not audio"); mkpath(joinpath(dir, "C")); write(joinpath(dir, "C", "x.wav"), "junk")
-        seen = String[]; r = scan_library(dir; progress=(_, _, d) -> push!(seen, d))
+        seen = String[]; at = Float64[]; r = scan_library(dir; progress=(_, f, d) -> (push!(seen, d); push!(at, f))); empty!(F.FAULTS)
         foreach(q -> println("  ", q), r)
         @test basename.(getfield.(r, :folder)) == ["Deep", "Mild", "C", "CD"] && [q.verdict for q in r] == [:wow, :wow, :failed, :none]
         @test r[1].worst == "4.FLAC" && abs(r[1].depth - 0.012) < 0.001 && abs(r[2].depth - 0.003) < 0.0005 && abs(r[1].rpm - 33.6) < 0.1
-        @test r[1].agree == r[1].measured == 4 && length(r[1].notes) == 1 && length(seen) == 5
+        @test r[1].agree == r[1].measured == 4 && first.(r[1].notes, 6) == ["5.flac", "6.flac"] && length(seen) == 5 && issorted(at) && at[end] == 1
         @test_throws ErrorException scan_library(joinpath(dir, "missing"))
     end
+    # Sharing the work between tasks must not change the links at all.
+    x = F.synth_music(30, F.sine_wow(0.01, 0.3, 33.6)); same(a, b) = a.y == b.y && a.t1 == b.t1 && a.t2 == b.t2
+    @test all(t -> same(F.find_links(x, 11025.0; tasks=t), F.find_links(x, 11025.0; tasks=1)), (2, 3, 7, 5000))
+    @test all(n -> isempty(F.find_links(x[1:n], 11025.0; tasks=4).y), (0, 100, 2100, 3000))
     # Cutting out half a turn, half way through, hides wow from a whole-track fit but not from a windowed one.
     x = F.synth_music(180, F.sine_wow(0.01, 0.3, 33.6); seed=3); c = 90 * 11025
     l = F.find_links([x[1:c]; x[c+round(Int, 30 / 33.6 * 11025):end]], 11025.0); a, b = F.rate_scan(l, [33.6])[1], F._window_depth(l, 33.6)
